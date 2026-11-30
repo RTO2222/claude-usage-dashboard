@@ -10,9 +10,14 @@ and writes a compact JSON file the dashboard reads.
 
 No third-party packages required.
 
+Each computer writes its own file, data/machines/<machine>.json, and the list
+of machines in data/machines.json. The dashboard adds them together, so a PC
+and a laptop can both publish without overwriting each other.
+
 Usage:
-    python3 scripts/collect.py                       # write data/usage.json
-    python3 scripts/collect.py --hide-projects       # replace project names with "Project 1..n"
+    python3 scripts/collect.py                       # write data/machines/<hostname>.json
+    python3 scripts/collect.py --machine Laptop      # choose the name shown on the dashboard
+    python3 scripts/collect.py --hide-projects       # replace project names with stable codes, e.g. "Project 3fa2"
     python3 scripts/collect.py --aliases aliases.json  # {"real-folder": "Public name"}
     python3 scripts/collect.py --days 365            # only keep the last N days
 """
@@ -20,6 +25,9 @@ from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
+import re
+import socket
 import json
 import os
 import sys
@@ -102,7 +110,8 @@ def parse_ts(s: str) -> datetime | None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default=str(Path(__file__).resolve().parent.parent / "data" / "usage.json"))
+    ap.add_argument("--machine", default=socket.gethostname(), help="computer name shown on the dashboard (default: hostname)")
+    ap.add_argument("--out", help="write a single file here instead of data/machines/<machine>.json")
     ap.add_argument("--logs", action="append", default=[], help="extra log directory (repeatable)")
     ap.add_argument("--days", type=int, default=0, help="keep only the last N days (0 = all)")
     ap.add_argument("--hide-projects", action="store_true", help="anonymise project names")
@@ -126,16 +135,14 @@ def main() -> int:
     # (date, hour, model, project) -> [in, out, cw, cr, msgs]
     buckets: dict[tuple, list] = defaultdict(lambda: [0, 0, 0, 0, 0, 0.0])
     sessions: dict[str, dict] = {}
-    project_ids: dict[str, str] = {}
 
     def project_name(cwd: str | None, folder: str) -> str:
         raw = Path(cwd).name if cwd else folder
         if raw in aliases:
             return aliases[raw]
         if args.hide_projects:
-            if raw not in project_ids:
-                project_ids[raw] = f"Project {len(project_ids) + 1}"
-            return project_ids[raw]
+            # Same folder name -> same code on every computer.
+            return "Project " + hashlib.sha1(raw.lower().encode()).hexdigest()[:4]
         return raw
 
     files = []
@@ -210,16 +217,26 @@ def main() -> int:
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "timezone": str(local_tz),
         "source": "claude-code",
+        "machine": args.machine,
         "columns": ["date", "hour", "model", "project", "input", "output", "cache_write", "cache_read", "messages", "cost"],
         "rows": rows,
         "session_columns": ["start", "minutes", "project", "model", "tokens", "messages", "cost"],
         "sessions": sess_rows,
     }
-    out = Path(args.out)
+    data_dir = Path(__file__).resolve().parent.parent / "data"
+    if args.out:
+        out = Path(args.out)
+    else:
+        slug = re.sub(r"[^a-z0-9]+", "-", args.machine.lower()).strip("-") or "computer"
+        out = data_dir / "machines" / f"{slug}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(data, separators=(",", ":")))
+    if not args.out:
+        # Sorted list of every machine file, so both computers write identical content.
+        ids = sorted(f.stem for f in (data_dir / "machines").glob("*.json"))
+        (data_dir / "machines.json").write_text(json.dumps({"machines": ids}, indent=1) + "\n")
     total = sum(r[4] + r[5] + r[6] + r[7] for r in rows)
-    print(f"Wrote {out} - {len(files)} log files, {len(sess_rows)} sessions, {total:,} tokens, "
+    print(f"Wrote {out} ({args.machine}) - {len(files)} log files, {len(sess_rows)} sessions, {total:,} tokens, "
           f"${sum(r[9] for r in rows):,.2f} API-equivalent")
     return 0
 

@@ -217,6 +217,7 @@
       </div>
     </div>
     <div class="controls">
+      <div class="seg" role="group" aria-label="Computer" id="machine" hidden></div>
       <div class="seg" role="group" aria-label="Time range" id="range">
         <button type="button" data-days="7">7D</button>
         <button type="button" data-days="30" aria-pressed="true">30D</button>
@@ -280,7 +281,7 @@
         <div class="card-h"><div><h2 id="h-sess">Recent sessions</h2><div class="card-sub" id="sess-sub">Most recent first</div></div></div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th scope="col">Started</th><th scope="col">Project</th><th scope="col">Model</th><th scope="col" class="r">Duration</th><th scope="col" class="r">Messages</th><th scope="col" class="r">Tokens</th><th scope="col" class="r">Cost</th></tr></thead>
+            <thead><tr><th scope="col">Started</th><th scope="col" class="mcol" hidden>Computer</th><th scope="col">Project</th><th scope="col">Model</th><th scope="col" class="r">Duration</th><th scope="col" class="r">Messages</th><th scope="col" class="r">Tokens</th><th scope="col" class="r">Cost</th></tr></thead>
             <tbody id="sessions"></tbody>
           </table>
         </div>
@@ -300,6 +301,7 @@
 (() => {
   const params = new URLSearchParams(location.search);
   const DATA_URL = params.get("src") || "data/usage.json";
+  const MANIFEST_URL = "data/machines.json";
   const root = document.documentElement;
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -344,7 +346,7 @@
   const SERIES = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6"];
   const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-  const state = { data: null, days: 30, metric: "tokens", hidden: new Set(), sessLimit: 10, charts: {} };
+  const state = { data: null, days: 30, metric: "tokens", hidden: new Set(), sessLimit: 10, charts: {}, machine: "all", machines: [] };
 
   // ---------- controls ----------
   const bindSeg = (id, attr, fn) => {
@@ -356,6 +358,7 @@
     });
   };
   bindSeg("range", "days", v => { state.days = +v; state.sessLimit = 10; render(); });
+  bindSeg("machine", "machine", v => { state.machine = v; state.sessLimit = 10; render(); });
   bindSeg("metric", "metric", v => { state.metric = v; render(); });
   document.getElementById("moreBtn").addEventListener("click", () => { state.sessLimit += 15; renderSessions(); postHeight(); });
 
@@ -366,7 +369,8 @@
     const to = addDays(today, -days * offset);
     return { from: addDays(to, -days + 1), to };
   }
-  function filterRows(w) { return state.data.rows.filter(r => r[0] >= w.from && r[0] <= w.to); }
+  const onMachine = m => state.machine === "all" || m === state.machine;
+  function filterRows(w) { return state.data.rows.filter(r => r[0] >= w.from && r[0] <= w.to && onMachine(r[10])); }
   function totals(rows) {
     const t = { input: 0, output: 0, cache_write: 0, cache_read: 0, messages: 0, cost: 0 };
     for (const r of rows) { t.input += r[4]; t.output += r[5]; t.cache_write += r[6]; t.cache_read += r[7]; t.messages += r[8]; t.cost += r[9]; }
@@ -375,7 +379,7 @@
     t.cacheRate = promptSide ? t.cache_read / promptSide : 0;
     return t;
   }
-  function sessionsIn(w) { return state.data.sessions.filter(s => { const d = s[0].slice(0, 10); return d >= w.from && d <= w.to; }); }
+  function sessionsIn(w) { return state.data.sessions.filter(s => { const d = s[0].slice(0, 10); return d >= w.from && d <= w.to && onMachine(s[7]); }); }
 
   // ---------- render ----------
   function render() {
@@ -581,18 +585,20 @@
   function renderSessions() {
     const all = sessionsIn(window_(state.days)).slice().reverse();
     const list = all.slice(0, state.sessLimit);
+    const multi = state.machines.length > 1;
     document.getElementById("sess-sub").textContent = `${fmtInt(all.length)} sessions in this period · most recent first`;
     document.getElementById("sessions").innerHTML = list.length ? list.map(s => {
       const d = new Date(s[0]);
       return `<tr>
         <td class="num">${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} <span style="color:var(--text-3)">${s[0].slice(11, 16)}</span></td>
+        ${multi ? `<td><span class="pill">${esc(s[7])}</span></td>` : ""}
         <td>${esc(s[2])}</td>
         <td><span class="pill">${esc(s[3])}</span></td>
         <td class="r num">${fmtDur(s[1])}</td>
         <td class="r num">${fmtInt(s[5])}</td>
         <td class="r num">${fmtTok(s[4])}</td>
         <td class="r num">${fmtUsd(s[6])}</td></tr>`;
-    }).join("") : '<tr><td colspan="7" style="text-align:center;color:var(--text-3);padding:28px">No sessions in this period</td></tr>';
+    }).join("") : '<tr><td colspan="${multi ? 8 : 7}" style="text-align:center;color:var(--text-3);padding:28px">No sessions in this period</td></tr>';
     const more = document.getElementById("moreBtn");
     more.hidden = all.length <= state.sessLimit;
     more.textContent = `Show more (${fmtInt(all.length - state.sessLimit)} remaining)`;
@@ -613,19 +619,57 @@
   setTheme(params.get("theme") || storedTheme || "dark", false);
   matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { if (root.dataset.theme === "auto") setTheme("auto"); });
 
-  fetch(DATA_URL, { cache: "no-cache" })
-    .then(r => { if (!r.ok) throw new Error(r.status + " " + r.statusText); return r.json(); })
+  const getJSON = url => fetch(url, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(r.status + " " + r.statusText + " (" + url + ")"); return r.json(); });
+
+  // One file per computer (data/machines/<id>.json, listed in data/machines.json),
+  // falling back to the older single data/usage.json.
+  async function loadData() {
+    if (!params.get("src")) {
+      let manifest = null;
+      try { manifest = await getJSON(MANIFEST_URL); } catch {}
+      if (manifest && manifest.machines && manifest.machines.length) {
+        const files = (await Promise.all(manifest.machines.map(id =>
+          getJSON(`data/machines/${encodeURIComponent(id)}.json`).catch(() => null)))).filter(Boolean);
+        if (files.length) return merge(files);
+      }
+    }
+    return merge([await getJSON(DATA_URL)]);
+  }
+
+  function merge(files) {
+    const out = { name: files[0].name, source: files[0].source, generated: files[0].generated, rows: [], sessions: [], machines: [] };
+    files.forEach((f, i) => {
+      const m = f.machine || (files.length > 1 ? "Computer " + (i + 1) : "This computer");
+      out.machines.push(m);
+      if (f.generated > out.generated) out.generated = f.generated;
+      for (const r of f.rows) out.rows.push([...r.slice(0, 10), m]);
+      for (const x of f.sessions) out.sessions.push([...x.slice(0, 7), m]);
+    });
+    out.sessions.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+    return out;
+  }
+
+  loadData()
     .then(data => {
       state.data = data;
+      state.machines = data.machines;
+      if (data.machines.length > 1) {
+        const seg = document.getElementById("machine");
+        seg.innerHTML = '<button type="button" data-machine="all" aria-pressed="true">All</button>' +
+          data.machines.map(m => `<button type="button" data-machine="${esc(m)}" aria-pressed="false">${esc(m)}</button>`).join("");
+        seg.hidden = false;
+        document.querySelectorAll(".mcol").forEach(el => el.hidden = false);
+      }
       if (!params.get("title") && data.name) document.getElementById("title").textContent = data.name.replace(/\s*\(demo data\)/, "");
       document.getElementById("subtitle").innerHTML =
         `<span class="live" aria-hidden="true"></span><span>Updated ${ago(data.generated)}</span>` +
         (data.source === "demo" ? ' <span class="demo-tag">DEMO DATA</span>' : "");
-      document.getElementById("foot-src").textContent = data.source === "demo" ? "Sample data" : "Source: Claude Code session logs";
+      document.getElementById("foot-src").textContent = data.source === "demo" ? "Sample data"
+        : "Source: Claude Code session logs" + (data.machines.length > 1 ? ` from ${data.machines.length} computers` : "");
       const r = params.get("range"); if (r) document.querySelector(`#range [data-days="${r}"]`)?.click(); else render();
     })
     .catch(err => {
-      document.getElementById("main").innerHTML = `<div class="card state"><h2>Couldn't load usage data</h2><p>${esc(err.message)} — check that <code>${esc(DATA_URL)}</code> exists.</p></div>`;
+      document.getElementById("main").innerHTML = `<div class="card state"><h2>Couldn't load usage data</h2><p>${esc(err.message)}</p></div>`;
       document.getElementById("subtitle").innerHTML = "<span>Data unavailable</span>";
     });
 })();

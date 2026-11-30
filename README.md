@@ -10,7 +10,9 @@ Your computer                     GitHub repo                     Squarespace
 
 ## Where the data comes from
 
-[Claude Code](https://code.claude.com) logs every session on your machine, with exact token counts per message. `scripts/collect.py` reads those logs (no extra packages needed). It removes duplicate messages, groups usage by hour, model and project, and writes `data/usage.json`.
+[Claude Code](https://code.claude.com) logs every session on the computer it runs on, with exact token counts per message. `scripts/collect.py` reads those logs (no extra packages needed). It removes duplicate messages, groups usage by hour, model and project, and writes `data/machines/<computer>.json`.
+
+**Several computers:** each computer publishes its own file, and the dashboard adds them together. Once there's more than one, a filter (All / PC / Laptop) appears. If you remote into a computer to use Claude Code, the usage counts for that computer.
 
 **Cost** is an *API-equivalent* estimate at published per-token prices, including cache writes and reads. If you're on a Pro or Max plan you don't pay this amount. It shows what the same usage would cost on the API. You can edit the `PRICING` table at the top of `collect.py`.
 
@@ -47,18 +49,20 @@ On the computer where you use Claude Code (on Windows, use PowerShell and `.\scr
 ./scripts/publish.sh
 ```
 
-> **Privacy:** the repo is public and the dashboard shows project folder names. If any of those are client names, use `--hide-projects`, which shows "Project 1", "Project 2" and so on. You can also map names with `--aliases aliases.json`, for example `{"acme-corp-site": "Client website"}`.
+> **Privacy:** the repo is public and the dashboard shows project folder names. If any of those are client names, use `--hide-projects`, which shows a short code such as "Project 3ab3" instead. The same folder name gets the same code on every computer. You can also map names with `--aliases aliases.json`, for example `{"acme-corp-site": "Client website"}`.
 
 ```bash
-./scripts/publish.sh --hide-projects
+./scripts/publish.sh --machine Laptop --hide-projects
 ```
+
+`--machine` sets the name shown in the dashboard's computer filter. If you leave it out, the computer's hostname is used.
 
 ### 4. Keep it updated automatically (optional)
 
 **macOS / Linux:** run `crontab -e` and add this line to publish every hour:
 
 ```
-0 * * * * cd /path/to/claude-usage-dashboard && ./scripts/publish.sh --hide-projects >> /tmp/claude-usage.log 2>&1
+0 * * * * cd /path/to/claude-usage-dashboard && ./scripts/publish.sh --machine Laptop --hide-projects >> /tmp/claude-usage.log 2>&1
 ```
 
 **Windows:** see [Windows scheduling](#windows-scheduling) below.
@@ -82,11 +86,11 @@ The frame resizes itself to fit the dashboard. Some Squarespace plans don't run 
 
 ## Windows scheduling
 
-To publish every hour, open PowerShell and run this once, changing the path to wherever you cloned the repo:
+To publish every hour, open PowerShell and run this once on each computer. Change the path to wherever you cloned the repo, and change `PC` to this computer's name (for example `Laptop`):
 
 ```powershell
 $repo = "$HOME\claude-usage-dashboard"
-$action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$repo\scripts\publish.ps1`" --hide-projects"
+$action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$repo\scripts\publish.ps1`" --machine PC --hide-projects"
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Hours 1)
 Register-ScheduledTask -TaskName "Claude Usage Publish" -Action $action -Trigger $trigger
 ```
@@ -96,7 +100,8 @@ Register-ScheduledTask -TaskName "Claude Usage Publish" -Action $action -Trigger
 | Path | Purpose |
 |---|---|
 | `index.html` | The dashboard: one file, with Chart.js from cdnjs |
-| `data/usage.json` | Usage data, which the collector overwrites |
+| `data/machines/*.json` | Usage data, one file per computer |
+| `data/machines.json` | List of computers the dashboard loads |
 | `scripts/collect.py` | Reads Claude Code logs and writes `usage.json` |
 | `scripts/publish.sh` | Runs collect, then commits and pushes (Mac/Linux) |
 | `scripts/publish.ps1` | The same for Windows PowerShell |
