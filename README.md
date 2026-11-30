@@ -32,12 +32,12 @@ git init && git add . && git commit -m "Claude usage dashboard"
 ```
 
 ```bash
-git branch -M main && git remote add origin https://github.com/YOUR-GITHUB-USERNAME/claude-usage-dashboard.git && git push -u origin main
+git branch -M main && git remote add origin https://github.com/RTO2222/claude-usage-dashboard.git && git push -u origin main
 ```
 
 ### 2. Turn on GitHub Pages
 
-In the repo, go to **Settings → Pages → Build and deployment**. Choose **Deploy from a branch**, then **main** and **/ (root)**, and save. After a minute the dashboard is live at `https://YOUR-GITHUB-USERNAME.github.io/claude-usage-dashboard/`. Until you publish real data it shows sample data marked **DEMO DATA**.
+In the repo, go to **Settings → Pages → Build and deployment**. Choose **Deploy from a branch**, then **main** and **/ (root)**, and save. After a minute the dashboard is live at `https://rto2222.github.io/claude-usage-dashboard/`. Until you publish real data it shows sample data marked **DEMO DATA**.
 
 ### 3. Publish your real usage
 
@@ -66,7 +66,7 @@ On the computer where you use Claude Code:
 ### 5. Add it to Squarespace
 
 1. Edit the page, click **+ Add block** and choose **Code**.
-2. Paste the contents of [`squarespace/embed.html`](squarespace/embed.html) and replace `YOUR-GITHUB-USERNAME`.
+2. Paste the contents of [`squarespace/embed.html`](squarespace/embed.html).
 3. Untick **Display Source**, then save.
 
 The frame resizes itself to fit the dashboard. Some Squarespace plans don't run scripts in Code blocks. In that case the iframe still works at a fixed height (1500px), so adjust the `height` value if needed.
