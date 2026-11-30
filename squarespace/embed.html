@@ -1,0 +1,28 @@
+<!--
+  Paste this into a Squarespace "Code" block (Edit page -> + Add block -> Code).
+  Replace YOUR-GITHUB-USERNAME below with your GitHub username.
+
+  URL options (add after ?embed=1, joined with &):
+    theme=dark | light | auto   colour theme (auto follows the visitor's system setting)
+    range=7 | 30 | 90 | 365 | 0 starting time range (0 = all time)
+    bg=transparent              let your Squarespace background show through
+    title=My%20Claude%20Stats   override the heading
+-->
+<div class="claude-usage-embed">
+  <iframe
+    id="claude-usage-frame"
+    src="https://YOUR-GITHUB-USERNAME.github.io/claude-usage-dashboard/?embed=1&theme=dark&range=30"
+    title="Claude usage dashboard"
+    loading="lazy"
+    style="width:100%;height:1500px;border:0;border-radius:16px;display:block;overflow:hidden"
+  ></iframe>
+</div>
+<script>
+  // Grows the frame to fit the dashboard so there is no inner scrollbar.
+  window.addEventListener("message", function (e) {
+    if (!/\.github\.io$/.test(new URL(e.origin).hostname)) return;
+    if (e.data && e.data.type === "claude-usage-height") {
+      document.getElementById("claude-usage-frame").style.height = e.data.height + "px";
+    }
+  });
+</script>
