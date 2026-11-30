@@ -11,7 +11,8 @@
   pushes the dashboard down so it never sits underneath it. Adjust GAP for more
   or less breathing room, or set MIN_OFFSET if you always want a fixed drop.
 -->
-<div class="claude-usage-embed" id="claude-usage-wrap" style="scroll-margin-top:var(--claude-header-h,0px)">
+<!-- margin-top:120px is a fallback if scripts don't run; the script below replaces it with the exact amount. -->
+<div class="claude-usage-embed" id="claude-usage-wrap" style="margin-top:120px;scroll-margin-top:var(--claude-header-h,0px)">
   <iframe
     id="claude-usage-frame"
     src="https://rto2222.github.io/claude-usage-dashboard/?embed=1&theme=dark&range=30"
@@ -36,20 +37,44 @@
 
   // Squarespace 7.1 uses <header id="header">; 7.0 templates use .Header / #header / .header.
   function findHeader() {
-    return document.querySelector("#header, header.header, .Header, header[role='banner'], body > header");
+    return document.querySelector("#header, header.header, .Header, header[role='banner'], body > header, header");
+  }
+
+  // Bottom edge of an element in page coordinates (fixed/sticky ones measured from the top of the screen).
+  function pageBottom(el) {
+    var pos = getComputedStyle(el).position;
+    var r = el.getBoundingClientRect();
+    return r.bottom + (pos === "fixed" || pos === "sticky" ? 0 : window.pageYOffset);
+  }
+
+  function positionedAncestor(el) {
+    for (var n = el; n && n !== document.body; n = n.parentElement) {
+      var p = getComputedStyle(n).position;
+      if (p === "fixed" || p === "sticky" || p === "absolute") return n;
+    }
+    return null;
   }
 
   function headerBottom() {
+    var max = 0;
+    // 1. The site header, whatever its positioning.
     var h = findHeader();
-    if (!h) return 0;
-    var pos = getComputedStyle(h).position;
-    // Only fixed / absolute (transparent "overlay") headers cover page content.
-    if (pos !== "fixed" && pos !== "absolute" && pos !== "sticky") return 0;
-    // Header height at the top of the page, including any announcement bar inside it.
-    return h.getBoundingClientRect().height + (pos === "absolute" ? h.offsetTop : 0);
+    if (h && !wrap.contains(h)) max = pageBottom(h);
+    // 2. Anything actually drawn on top of the dashboard's top edge (catches custom headers).
+    var r = wrap.getBoundingClientRect();
+    if (r.top >= 0 && r.top < window.innerHeight) {
+      [r.left + 20, r.left + r.width / 2, r.right - 20].forEach(function (x) {
+        var el = document.elementFromPoint(x, r.top + 2);
+        if (!el || wrap.contains(el)) return;
+        var cover = positionedAncestor(el);
+        if (cover) max = Math.max(max, pageBottom(cover));
+      });
+    }
+    return max;
   }
 
   function place() {
+    wrap.style.marginTop = "0px";
     var hb = headerBottom();
     document.documentElement.style.setProperty("--claude-header-h", hb + "px");
     wrap.style.marginTop = "0px";
