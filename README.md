@@ -41,7 +41,7 @@ In the repo, go to **Settings → Pages → Build and deployment**. Choose **Dep
 
 ### 3. Publish your real usage
 
-On the computer where you use Claude Code:
+On the computer where you use Claude Code (on Windows, use PowerShell and `.\scripts\publish.ps1` instead):
 
 ```bash
 ./scripts/publish.sh
@@ -61,7 +61,7 @@ On the computer where you use Claude Code:
 0 * * * * cd /path/to/claude-usage-dashboard && ./scripts/publish.sh --hide-projects >> /tmp/claude-usage.log 2>&1
 ```
 
-**Windows:** in Task Scheduler, create an hourly task that runs `python scripts\collect.py --hide-projects`, then `git add data/usage.json`, `git commit -m update` and `git push`, all in the repo folder.
+**Windows:** see [Windows scheduling](#windows-scheduling) below.
 
 ### 5. Add it to Squarespace
 
@@ -80,6 +80,17 @@ The frame resizes itself to fit the dashboard. Some Squarespace plans don't run 
 | `bg` | `transparent` to show your site background |
 | `title` | Custom heading, for example `title=My%20AI%20Usage` |
 
+## Windows scheduling
+
+To publish every hour, open PowerShell and run this once, changing the path to wherever you cloned the repo:
+
+```powershell
+$repo = "$HOME\claude-usage-dashboard"
+$action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$repo\scripts\publish.ps1`" --hide-projects"
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Hours 1)
+Register-ScheduledTask -TaskName "Claude Usage Publish" -Action $action -Trigger $trigger
+```
+
 ## Files
 
 | Path | Purpose |
@@ -87,7 +98,8 @@ The frame resizes itself to fit the dashboard. Some Squarespace plans don't run 
 | `index.html` | The dashboard: one file, with Chart.js from cdnjs |
 | `data/usage.json` | Usage data, which the collector overwrites |
 | `scripts/collect.py` | Reads Claude Code logs and writes `usage.json` |
-| `scripts/publish.sh` | Runs collect, then commits and pushes |
+| `scripts/publish.sh` | Runs collect, then commits and pushes (Mac/Linux) |
+| `scripts/publish.ps1` | The same for Windows PowerShell |
 | `scripts/demo_data.py` | Regenerates the sample data |
 | `squarespace/embed.html` | Snippet to paste into Squarespace |
 
