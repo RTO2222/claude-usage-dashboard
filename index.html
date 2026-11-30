@@ -72,6 +72,7 @@
   }
 
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; }
   body {
     background: var(--bg);
@@ -320,7 +321,7 @@
       ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
       : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
     if (save) { try { localStorage.setItem("cud-theme", t); } catch {} }
-    if (state.data) render();
+    if (state.data) { resetCharts(); render(); }
   };
   const effectiveDark = () => root.dataset.theme === "dark" ||
     (root.dataset.theme === "auto" && !matchMedia("(prefers-color-scheme: light)").matches);
@@ -389,12 +390,13 @@
     const sess = sessionsIn(w);
     let prev = null, prevSess = null;
     if (state.days) { const pw = window_(state.days, 1); prev = totals(filterRows(pw)); prevSess = sessionsIn(pw); }
-    renderKpis(t, sess, prev, prevSess, rows);
-    renderUsage(rows, w);
-    renderModels(rows);
-    renderHeat(rows);
-    renderProjects(rows);
-    renderSessions();
+    const safe = (fn, ...a) => { try { fn(...a); } catch (e) { console.error(fn.name + " failed:", e); } };
+    safe(renderKpis, t, sess, prev, prevSess, rows);
+    safe(renderUsage, rows, w);
+    safe(renderModels, rows);
+    safe(renderHeat, rows);
+    safe(renderProjects, rows);
+    safe(renderSessions);
     postHeight();
   }
 
@@ -485,8 +487,7 @@
       ? [{ label: "Cost", data: costs, backgroundColor: css("--s2"), borderRadius: 4, maxBarThickness: 28 }]
       : types.map((ty, k) => ({ label: ty.label, data: sets[k], backgroundColor: css(ty.color), hidden: state.hidden.has(ty.key), borderRadius: 3, maxBarThickness: 28, stack: "t" }));
 
-    state.charts.usage?.destroy();
-    state.charts.usage = new Chart(document.getElementById("usageChart"), {
+    upsertChart("usage", "usageChart", {
       type: "bar",
       data: { labels: labels.map(fmtLabel), datasets },
       options: {
@@ -515,11 +516,23 @@
     lg.onclick = e => {
       const b = e.target.closest("button"); if (!b) return;
       const k = b.dataset.k; state.hidden.has(k) ? state.hidden.delete(k) : state.hidden.add(k);
-      const di = TYPES.findIndex(t => t.key === k);
-      state.charts.usage.setDatasetVisibility(di, !state.hidden.has(k)); state.charts.usage.update();
-      b.setAttribute("aria-pressed", String(!state.hidden.has(k)));
+      render();
     };
   }
+
+  // Build each chart once, then swap its data and options on every filter change.
+  function upsertChart(key, canvasId, cfg) {
+    const existing = state.charts[key];
+    if (existing && existing.canvas && existing.canvas.isConnected) {
+      existing.data = cfg.data;
+      existing.options = cfg.options;
+      existing.update();
+      return existing;
+    }
+    existing?.destroy();
+    return (state.charts[key] = new Chart(document.getElementById(canvasId), cfg));
+  }
+  function resetCharts() { Object.values(state.charts).forEach(c => c.destroy()); state.charts = {}; }
 
   function groupBy(rows, col) {
     const m = new Map();
@@ -532,8 +545,7 @@
     const total = g.reduce((a, [, v]) => a + v.tokens, 0) || 1;
     const colors = g.map((_, i) => css(SERIES[i % SERIES.length]));
     document.getElementById("modelCount").textContent = g.length;
-    state.charts.model?.destroy();
-    state.charts.model = new Chart(document.getElementById("modelChart"), {
+    upsertChart("model", "modelChart", {
       type: "doughnut",
       data: { labels: g.map(x => x[0]), datasets: [{ data: g.map(x => x[1].tokens), backgroundColor: colors, borderColor: css("--surface"), borderWidth: 3, hoverOffset: 4 }] },
       options: { responsive: true, maintainAspectRatio: false, cutout: "72%", plugins: { legend: { display: false }, tooltip: { ...tooltip(), callbacks: { label: c => ` ${c.label}: ${fmtTok(c.raw)} (${(c.raw / total * 100).toFixed(1)}%)` } } } },
@@ -609,11 +621,11 @@
   function postHeight() {
     if (window.parent === window) return;
     requestAnimationFrame(() => {
-      const h = Math.ceil(document.documentElement.scrollHeight);
+      const h = Math.ceil(document.getElementById("app").getBoundingClientRect().height);
       if (h !== lastH) { lastH = h; window.parent.postMessage({ type: "claude-usage-height", height: h }, "*"); }
     });
   }
-  new ResizeObserver(postHeight).observe(document.body);
+  new ResizeObserver(postHeight).observe(document.getElementById("app"));
 
   // ---------- boot ----------
   setTheme(params.get("theme") || storedTheme || "dark", false);

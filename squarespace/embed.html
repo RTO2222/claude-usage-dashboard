@@ -1,96 +1,26 @@
 <!--
   Paste this into a Squarespace "Code" block (Edit page -> + Add block -> Code).
+  Don't put it in Page Settings -> Advanced (header code injection): that places it
+  above the page content, underneath the site's header navigation.
 
   URL options (add after ?embed=1, joined with &):
     theme=dark | light | auto   colour theme (auto follows the visitor's system setting)
     range=7 | 30 | 90 | 365 | 0 starting time range (0 = all time)
     bg=transparent              let your Squarespace background show through
     title=My%20Claude%20Stats   override the heading
-
-  Header spacing: the script below measures the site's header navigation and
-  pushes the dashboard down so it never sits underneath it. Adjust GAP for more
-  or less breathing room, or set MIN_OFFSET if you always want a fixed drop.
 -->
-<!-- margin-top:120px is a fallback if scripts don't run; the script below replaces it with the exact amount. -->
-<div class="claude-usage-embed" id="claude-usage-wrap" style="margin-top:120px;scroll-margin-top:var(--claude-header-h,0px)">
-  <iframe
-    id="claude-usage-frame"
-    src="https://rto2222.github.io/claude-usage-dashboard/?embed=1&theme=dark&range=30"
-    title="Claude usage dashboard"
-    loading="lazy"
-    style="width:100%;height:1500px;border:0;border-radius:16px;display:block;overflow:hidden"
-  ></iframe>
-</div>
+<iframe
+  id="claude-usage-frame"
+  src="https://rto2222.github.io/claude-usage-dashboard/?embed=1&theme=dark&range=30"
+  title="Claude usage dashboard"
+  style="width:100%;height:1500px;border:0;border-radius:16px;display:block;overflow:hidden"
+></iframe>
 <script>
-(function () {
-  var GAP = 24;        // px of space between the header and the dashboard
-  var MIN_OFFSET = 0;  // px; set e.g. 120 to force a minimum drop
-
-  var wrap = document.getElementById("claude-usage-wrap");
-  var frame = document.getElementById("claude-usage-frame");
-
-  // Grows the frame to fit the dashboard so there is no inner scrollbar.
+  // Sizes the frame to fit the dashboard so there is no inner scrollbar.
   window.addEventListener("message", function (e) {
     try { if (!/\.github\.io$/.test(new URL(e.origin).hostname)) return; } catch (_) { return; }
-    if (e.data && e.data.type === "claude-usage-height") frame.style.height = e.data.height + "px";
+    if (e.data && e.data.type === "claude-usage-height") {
+      document.getElementById("claude-usage-frame").style.height = e.data.height + "px";
+    }
   });
-
-  // Squarespace 7.1 uses <header id="header">; 7.0 templates use .Header / #header / .header.
-  function findHeader() {
-    return document.querySelector("#header, header.header, .Header, header[role='banner'], body > header, header");
-  }
-
-  // Bottom edge of an element in page coordinates (fixed/sticky ones measured from the top of the screen).
-  function pageBottom(el) {
-    var pos = getComputedStyle(el).position;
-    var r = el.getBoundingClientRect();
-    return r.bottom + (pos === "fixed" || pos === "sticky" ? 0 : window.pageYOffset);
-  }
-
-  function positionedAncestor(el) {
-    for (var n = el; n && n !== document.body; n = n.parentElement) {
-      var p = getComputedStyle(n).position;
-      if (p === "fixed" || p === "sticky" || p === "absolute") return n;
-    }
-    return null;
-  }
-
-  function headerBottom() {
-    var max = 0;
-    // 1. The site header, whatever its positioning.
-    var h = findHeader();
-    if (h && !wrap.contains(h)) max = pageBottom(h);
-    // 2. Anything actually drawn on top of the dashboard's top edge (catches custom headers).
-    var r = wrap.getBoundingClientRect();
-    if (r.top >= 0 && r.top < window.innerHeight) {
-      [r.left + 20, r.left + r.width / 2, r.right - 20].forEach(function (x) {
-        var el = document.elementFromPoint(x, r.top + 2);
-        if (!el || wrap.contains(el)) return;
-        var cover = positionedAncestor(el);
-        if (cover) max = Math.max(max, pageBottom(cover));
-      });
-    }
-    return max;
-  }
-
-  function place() {
-    wrap.style.marginTop = "0px";
-    var hb = headerBottom();
-    document.documentElement.style.setProperty("--claude-header-h", hb + "px");
-    wrap.style.marginTop = "0px";
-    // Where the dashboard would start on the page with no extra margin.
-    var top = wrap.getBoundingClientRect().top + window.pageYOffset;
-    var needed = Math.max(MIN_OFFSET, hb + GAP - top);
-    wrap.style.marginTop = needed > 0 ? Math.ceil(needed) + "px" : "0px";
-  }
-
-  var t;
-  function schedule() { clearTimeout(t); t = setTimeout(place, 60); }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", place); else place();
-  window.addEventListener("load", place);
-  window.addEventListener("resize", schedule);
-  window.addEventListener("orientationchange", schedule);
-  var h = findHeader();
-  if (h && "ResizeObserver" in window) new ResizeObserver(schedule).observe(h);
-})();
 </script>
